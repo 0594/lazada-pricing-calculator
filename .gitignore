@@ -1,0 +1,62 @@
+# 本地凭据与配置
+.env
+.env.*
+.dev.vars
+.wrangler/
+config.json
+config.json.bak
+build/downloads/
+*production-credentials*
+LZD-production-credentials.txt
+
+# 官方原始数据不随公开仓转发
+数据来源/
+规则/
+*.xlsx
+
+# 后台订单截图，可能含交易/店铺信息
+后台订单/
+
+# 构建产物与本地产物
+build/pages_deploy/
+build/app.html
+build/app.ico
+build/xlsx_out.json
+*.exe
+*.dll
+*.pdb
+build/*.png
+build/*.jpg
+build/*.jpeg
+build/*.webp
+截图-v5-*.png
+
+# 一次性调试/截图脚本（不进入公开仓库）
+build/_check.js
+build/calib_*.py
+build/capture_*.py
+build/check_*.py
+build/cmp_xlsx.py
+build/compare_*.py
+build/diag_*.py
+build/export_pdf.ps1
+build/extract_*.py
+build/inspect_*.py
+build/make_cases.py
+build/make_xlsx.py
+build/measure_*.py
+build/peek_*.mjs
+build/render_png*.ps1
+build/shot_*.py
+build/test_xlsx_*.js
+build/test_xlsx_write.mjs
+build/verify_xlsx.ps1
+
+# 本地截图与原始说明
+docs/screenshots/*-local.png
+商品定价指南.txt
+
+# 系统文件
+.DS_Store
+Thumbs.db
+desktop.ini
