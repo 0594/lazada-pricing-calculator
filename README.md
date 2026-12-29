@@ -45,7 +45,7 @@ Web 下载的类目模板按 `Full Category Name`、`Level 1`–`Level 6`、关�
 
 ### Windows EXE
 
-双击 `Lazada定价计算器V22.exe`。EXE 会在本机启动一个本地 HTTP 服务，并把参数保存到程序同目录的 `config.json`，适合离线或局域网长期使用。
+双击 `Lazada定价计算器V23.exe`。EXE 会在本机启动一个本地 HTTP 服务，并把参数保存到程序同目录的 `config.json`，适合离线或局域网长期使用。
 
 ## 构建
 
@@ -242,7 +242,7 @@ https://github.com/0594/lazada-pricing-calculator/releases/latest/download/Lazad
 因此每个 Release 都必须挂一个同名的 `LazadaPricingCalculator.exe`；不要发布不带 EXE 的 Web-only Release 作为 latest，否则下载链接会 404。若想完全避免这个约束，可改用固定标签链接：
 
 ```text
-https://github.com/0594/lazada-pricing-calculator/releases/download/desktop-v22/LazadaPricingCalculator.exe
+https://github.com/0594/lazada-pricing-calculator/releases/download/desktop-v23/LazadaPricingCalculator.exe
 ```
 
 ## 数据来源
