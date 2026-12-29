@@ -826,7 +826,7 @@ select{border-radius:9px;background:#fff;border-color:#dfe6f0;padding:9px 10px}
           <button class="mini pri" id="kTpl" title="按当前类型下载标准格式 xlsx（含当前数据），在 Excel 里改完再导入">下载模板</button>
           <input type="file" id="cardFile" accept=".xlsx,.csv,.txt">
           <select id="cardSheet" style="display:none;max-width:220px;padding:5px 8px;border:1px solid var(--line);border-radius:7px;font-size:12px"></select>
-          <span>按模板列名识别，也可直接导入官方费率卡 xlsx（自动读取 Global Plus 列）</span>
+          <span>按模板列名识别；类目层级、关税、VAT/SST、综合税率可自动识别，也可直接导入官方费率卡 xlsx</span>
         </div>
         <textarea id="cardText" spellcheck="false" placeholder="Weight(kg)&#9;Bangkok&#9;Upcountry&#9;Remote&#10;0.01&#9;29&#9;38&#9;88&#10;0.02&#9;29&#9;38&#9;88"></textarea>
         <div class="prev" id="cardPrev">粘贴或选择文件后自动识别…</div>
@@ -1698,6 +1698,78 @@ function cardNum(s) {
   return isFinite(n) ? n : null;
 }
 
+function catNormHeader(h) {
+  return String(h == null ? "" : h).toLowerCase().replace(/[\s_\-()（）%/]/g, "");
+}
+
+function catSplitLevels(path) {
+  return String(path == null ? "" : path)
+    .split(/\s*[>→]\s*/)
+    .map(s => s.trim())
+    .filter(s => s && s !== "-");
+}
+
+function catLevelHeaders() {
+  return ["Level 1", "Level 2", "Level 3", "Level 4", "Level 5", "Level 6"];
+}
+
+function catSpec(k) {
+  const levels = catLevelHeaders();
+  if (k === "TH") {
+    return {
+      headers: ["Full Category Name"].concat(levels, ["VAT (%)", "Import Duty (%)", "Nett DT Rate (%)"]),
+      taxStart: 7
+    };
+  }
+  const nett = k === "VN" ? "Nett Tax Rate (%)" : "Nett DT Rate (%)";
+  const vat = k === "MY" ? "SST (%)" : "VAT (%)";
+  return {
+    headers: ["Full Category Name"].concat(levels, ["Import Duty (%)", vat, nett]),
+    taxStart: 7
+  };
+}
+
+function catMatrix(k, rows) {
+  const spec = catSpec(k);
+  const out = [spec.headers];
+  (rows || []).forEach(r => {
+    const levels = catSplitLevels(r[0]);
+    const full = String(r[0] == null ? "" : r[0]);
+    const padded = Array.from({ length: 6 }, (_, i) => levels[i] || "");
+    const duty = r[1] == null ? "" : r[1];
+    const vat = r[2] == null ? "" : r[2];
+    const nett = r[3] == null ? "" : r[3];
+    const taxes = k === "TH" ? [vat, duty, nett] : [duty, vat, nett];
+    out.push([full].concat(padded, taxes));
+  });
+  return out;
+}
+
+function catPct(v) {
+  if (v == null || v === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+function catRateCell(v) {
+  const n = cardNum(v);
+  if (n == null) return { v: v == null ? "" : String(v), s: 3 };
+  return { v: n / 100, s: 2 };
+}
+
+function catStyledRows(k, matrix) {
+  const spec = catSpec(k);
+  return matrix.map((row, ri) => row.map((v, ci) => {
+    if (ri === 0) return { v: String(v == null ? "" : v), s: 1 };
+    if (ci >= spec.taxStart) return catRateCell(v);
+    return { v: v == null ? "" : String(v), s: 3 };
+  }));
+}
+
+function catCols() {
+  return [44, 18, 18, 18, 18, 18, 18, 14, 14, 16];
+}
+
 function cardParse(text, skip, wcol, type) {
   const grid = cardSplit(text).slice(skip || 0);
   if (grid.length < 2) return { err: "数据太少：至少要一行表头 + 一行费率" };
@@ -1743,11 +1815,25 @@ function cardParseCats(text, skip) {
   });
   if (hi < 0) hi = 0;
   const head = grid[hi];
+  const normHead = head.map(catNormHeader);
+  const findCol = re => normHead.findIndex(h => re.test(h));
   const score = (i, test) => {
     let n = 0;
     for (let j = hi + 1; j < Math.min(grid.length, hi + 60); j++) if (test((grid[j] || [])[i])) n++;
     return n;
   };
+
+  const fullI = findCol(/fullcatname|fullcategoryname|完整类目名称|类目路径|categoryname/);
+  const levelIs = [];
+  for (let lv = 1; lv <= 6; lv++) {
+    const idx = findCol(new RegExp("^(?:level|l)" + lv + "$|^" + lv + "级类目$|^第" + lv + "级类目$"));
+    if (idx >= 0) levelIs.push(idx);
+  }
+  const dutyI = normHead.findIndex((h, i) =>
+    !/antidumping|反倾销/.test(h) && /importduty|进口税|关税|dutyrate/.test(h));
+  const vatI = findCol(/^(vat|sst)$|vatrate|sstrate|增值税/);
+  const nettI = findCol(/nett|netdt|综合税率|净税率|taxrate|税率/);
+
   let pi = -1, bestLen = -1;
   head.forEach((h, i) => {
     if (i === 0 && head.length > 1) return;
@@ -1756,35 +1842,72 @@ function cardParseCats(text, skip) {
     if (len > bestLen) { bestLen = len; pi = i; }
   });
   if (pi < 0) pi = 0;
+
   let ri = -1, bestNum = -1;
-  head.forEach((h, i) => {
-    if (i === pi) return;
-    if (!/税率|rate|duty/i.test(String(h == null ? "" : h))) return;
-    const n = score(i, v => cardNum(v) != null);
-    if (n > bestNum) { bestNum = n; ri = i; }
-  });
-  if (ri >= 0 && bestNum <= 0) ri = -1;
+  if (nettI < 0) {
+    head.forEach((h, i) => {
+      if (i === pi) return;
+      if (!/税率|rate|duty/i.test(String(h == null ? "" : h))) return;
+      const n = score(i, v => cardNum(v) != null);
+      if (n > bestNum) { bestNum = n; ri = i; }
+    });
+    if (ri >= 0 && bestNum <= 0) ri = -1;
+  }
+
+  const pctConverter = i => {
+    if (i < 0) return v => cardNum(v);
+    const vals = [];
+    for (let j = hi + 1; j < grid.length; j++) {
+      const n = cardNum((grid[j] || [])[i]);
+      if (n != null) vals.push(n);
+    }
+    const max = vals.reduce((m, n) => Math.max(m, Math.abs(n)), 0);
+    const decimal = max > 0 && max <= 1.0001;
+    return v => {
+      const n = cardNum(v);
+      if (n == null) return null;
+      return decimal ? Math.round(n * 10000) / 100 : n;
+    };
+  };
+  const convDuty = pctConverter(dutyI);
+  const convVat = pctConverter(vatI);
+  const convNett = pctConverter(nettI);
+
   const rows = [];
   for (let i = hi + 1; i < grid.length; i++) {
     const r = grid[i] || [];
-    const path = String(r[pi] == null ? "" : r[pi]).trim();
+    let path = "";
+    const fullPath = fullI >= 0 ? String(r[fullI] == null ? "" : r[fullI]).trim() : "";
+    if (levelIs.length) {
+      const parts = levelIs.map(idx => {
+        const v = String(r[idx] == null ? "" : r[idx]).trim();
+        return v && v !== "-" ? v : "";
+      }).filter(Boolean);
+      const levelPath = parts.join(" > ");
+      /* 层级列缺层时，保留完整类目名，避免丢末级 */
+      path = catSplitLevels(fullPath).length > parts.length ? fullPath : levelPath;
+    }
+    if (!path && fullPath) path = fullPath;
+    if (!path && pi >= 0) path = String(r[pi] == null ? "" : r[pi]).trim();
     if (!path || /^(total|合计|小计)/i.test(path)) continue;
-    let rate = null;
-    if (ri >= 0) rate = cardNum(r[ri]);
-    else {
+
+    let rate = nettI >= 0 ? convNett(r[nettI]) : null;
+    if (rate == null && dutyI >= 0) rate = convDuty(r[dutyI]);
+    if (rate == null && ri >= 0) rate = cardNum(r[ri]);
+    if (rate == null) {
       for (let j = r.length - 1; j >= 1; j--) {
         const v = cardNum(r[j]);
         if (v != null && v >= 0 && v <= 100) { rate = v; break; }
       }
     }
     if (rate == null || rate < 0) continue;
-    rows.push([path, null, null, rate]);
+    if (rate <= 1) rate = Math.round(rate * 10000) / 100;
+
+    const duty = dutyI >= 0 ? convDuty(r[dutyI]) : null;
+    const vat = vatI >= 0 ? convVat(r[vatI]) : null;
+    rows.push([path, duty, vat, rate]);
   }
-  if (!rows.length) return { err: "没解析到类目行：需要一列类目名称 + 一列税率（%）" };
-  /* 官方表里的税率常是小数（0.1 = 10%），整列都 ≤1 时自动换成百分比；表头写了 % 就不换 */
-  const pctHdr = ri >= 0 && /%/.test(String(head[ri] == null ? "" : head[ri]));
-  const mx = Math.max.apply(null, rows.map(r => r[3]));
-  if (!pctHdr && mx <= 1) rows.forEach(r => { r[3] = Math.round(r[3] * 10000) / 100; });
+  if (!rows.length) return { err: "没解析到类目行：需要类目层级/类目名称，以及综合税率（或关税）列" };
   return { cats: rows };
 }
 
@@ -1817,9 +1940,7 @@ function tplRowsLast(k) {
 }
 
 function tplRowsCats(k) {
-  const rows = [["类目路径", "税率%"]];
-  (DATA.cats[k] || []).forEach(r => rows.push([r[0], r[3]]));
-  return rows;
+  return catMatrix(k, DATA.cats[k] || []);
 }
 
 document.getElementById("kTpl").addEventListener("click", () => {
@@ -1828,7 +1949,14 @@ document.getElementById("kTpl").addEventListener("click", () => {
   const base = type === "intl" ? "国际段模板" : type === "last" ? "末端模板-" + k : "类目模板-" + k;
   const sheet = type === "intl" ? "国际段 Global Plus" : type === "last" ? "末端运费 " + k : "类目及税率 " + k;
   try {
-    const blob = XLSXLite.write([{ name: sheet, rows: rows }]);
+    const sheetRows = type === "cats" ? catStyledRows(k, rows) : rows;
+    const blob = XLSXLite.write([{
+      name: sheet,
+      rows: sheetRows,
+      cols: type === "cats" ? catCols() : null,
+      freeze: type === "cats" ? 1 : 0,
+      filter: type === "cats"
+    }]);
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = base + ".xlsx";
@@ -1967,7 +2095,9 @@ function kRender() {
   document.getElementById("kRestore").title = type === "intl" ? "把 5 站国际段全部恢复成内置数据（导入时也是 5 站一起换）" : "这一张卡恢复成内置数据";
   document.getElementById("kDirty").textContent = kUI.dirty ? "● 有未保存改动" : "";
 
-  const cols = type === "cats" ? ["类目路径", "税率 %"] : ["重量 kg", "运费 " + (c ? c.cur : "")];
+  const cols = type === "cats"
+    ? ["类目路径", "关税/进口税 %", "增值税/SST %", "综合税率 %"]
+    : ["重量 kg", "运费 " + (c ? c.cur : "")];
   const total = kUI.rows.length;
   const pages = Math.max(1, Math.ceil(total / kUI.size));
   if (kUI.page >= pages) kUI.page = pages - 1;
@@ -1981,6 +2111,8 @@ function kRender() {
     html += "<tr>";
     if (type === "cats") {
       html += `<td><input class="path" data-i="${i}" data-f="0" value="${String(r[0] == null ? "" : r[0]).replace(/"/g, "&quot;")}"></td>
+               <td><input data-i="${i}" data-f="1" value="${r[1] == null ? "" : r[1]}"></td>
+               <td><input data-i="${i}" data-f="2" value="${r[2] == null ? "" : r[2]}"></td>
                <td><input data-i="${i}" data-f="3" value="${r[3] == null ? "" : r[3]}"></td>`;
     } else {
       html += `<td><input class="w" data-i="${i}" data-f="0" value="${r[0] == null ? "" : r[0]}"></td>
@@ -1988,7 +2120,7 @@ function kRender() {
     }
     html += `<td><button class="del" data-del="${i}" title="删掉这一行">×</button></td></tr>`;
   }
-  if (!total) html += `<tr><td colspan="3" style="text-align:center;color:#9aa4b5;padding:26px 0">这张卡还没有数据，点「＋ 加一行」或从下面导入</td></tr>`;
+  if (!total) html += `<tr><td colspan="${type === "cats" ? 5 : 3}" style="text-align:center;color:#9aa4b5;padding:26px 0">这张卡还没有数据，点「＋ 加一行」或从下面导入</td></tr>`;
   html += "</tbody>";
   document.getElementById("kGrid").innerHTML = html;
   document.querySelector(".kgridwrap").style.maxWidth = type === "cats" ? "" : "700px";
@@ -2013,7 +2145,14 @@ function kCommit() {
     DATA.lastmile[k] = obj;
     customLast[k] = obj;
   } else {
-    DATA.cats[k] = kUI.rows.map(r => [r[0], r[1], r[2], Number(r[3])]);
+    DATA.cats[k] = kUI.rows.map(r => {
+      const out = Array.isArray(r) ? r.slice() : [];
+      out[0] = String(r[0] == null ? "" : r[0]).trim();
+      out[1] = catPct(r[1]);
+      out[2] = catPct(r[2]);
+      out[3] = catPct(r[3]);
+      return out;
+    });
     customCats[k] = DATA.cats[k];
   }
   kPersist();
@@ -2061,12 +2200,13 @@ function kRestoreBtn() {
 
 function kCopyBtn() {
   const type = kUI.type;
-  const head = type === "cats" ? ["类目路径", "税率%"] : ["Weight(kg)", "运费"];
-  const lines = [head.join("\t")];
-  kUI.rows.forEach(r => {
-    if (type === "cats") lines.push([r[0], r[3]].join("\t"));
-    else lines.push([r[0], r[1]].join("\t"));
-  });
+  const lines = [];
+  if (type === "cats") {
+    catMatrix(kUI.k, kUI.rows).forEach(r => lines.push(r.join("\t")));
+  } else {
+    lines.push(["Weight(kg)", "运费"].join("\t"));
+    kUI.rows.forEach(r => lines.push([r[0], r[1]].join("\t")));
+  }
   const text = lines.join("\n");
   const done = () => kFlash("已复制 " + kUI.rows.length + " 行，可直接粘回 Excel");
   if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -2140,7 +2280,7 @@ function refreshCardCountries() {
 const PH_TEXT = {
   intl: "Weight(kg)\tMY\tPH\tSG\tTH\tVN\n0.01\t4.9\t5.6\t4.2\t4.5\t5.1",
   last: "Weight(kg)\tBangkok\tUpcountry\tRemote\n0.01\t29\t38\t88\n0.02\t29\t38\t88",
-  cats: "类目路径\t税率%\nHome & Living / Furniture / Bedding\t28.4"
+  cats: "Full Category Name\tLevel 1\tLevel 2\tLevel 3\tImport Duty (%)\tSST (%)\tNett DT Rate (%)\nWomen's Clothing > Tops > Blouses & Shirts\tWomen's Clothing\tTops\tBlouses & Shirts\t20%\t8%\t29.6%"
 };
 
 document.getElementById("cardTypeSeg").addEventListener("click", e => {

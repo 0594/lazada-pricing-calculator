@@ -41,6 +41,8 @@ docs/screenshots/             成品截图
 
 Web 版参数保存在当前浏览器 `localStorage`，换电脑或清缓存后不会自动同步；可用页面内的导出/导入 JSON 备份。
 
+Web 下载的类目模板按 `Full Category Name`、`Level 1`–`Level 6`、关税、VAT/SST、Nett 综合税率分层导出；税率单元格使用百分比格式。导入时可识别层级列、完整类目名，以及小数或百分数格式的税率。
+
 ### Windows EXE
 
 双击 `Lazada定价计算器V22.exe`。EXE 会在本机启动一个本地 HTTP 服务，并把参数保存到程序同目录的 `config.json`，适合离线或局域网长期使用。

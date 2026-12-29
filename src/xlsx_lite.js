@@ -216,24 +216,90 @@
     return s;
   }
 
-  function sheetXml(rows) {
+  function sheetViewsXml(freeze) {
+    if (!freeze) return "";
+    return '<sheetViews><sheetView workbookViewId="0">' +
+      '<pane ySplit="' + freeze + '" topLeftCell="A' + (freeze + 1) +
+      '" activePane="bottomLeft" state="frozen"/>' +
+      "</sheetView></sheetViews>";
+  }
+
+  function colsXml(cols) {
+    if (!cols || !cols.length) return "";
+    return "<cols>" + cols.map((w, i) =>
+      '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>'
+    ).join("") + "</cols>";
+  }
+
+  function cellXml(v, ref) {
+    let style = null;
+    if (v && typeof v === "object" && !Array.isArray(v)) {
+      style = v.s;
+      v = v.v;
+    }
+    const sAttr = style != null ? ' s="' + style + '"' : "";
+    if (v == null || v === "") return '<c r="' + ref + '"' + sAttr + "/>";
+    if (typeof v === "number" && isFinite(v)) {
+      return '<c r="' + ref + '"' + sAttr + "><v>" + v + "</v></c>";
+    }
+    return '<c r="' + ref + '"' + sAttr + ' t="inlineStr"><is><t xml:space="preserve">' +
+      xmlEsc(v) + "</t></is></c>";
+  }
+
+  function sheetXml(rows, opts) {
+    opts = opts || {};
     const out = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
-      '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'];
+      '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">',
+      sheetViewsXml(opts.freeze),
+      '<sheetFormatPr defaultRowHeight="15"/>',
+      colsXml(opts.cols),
+      "<sheetData>"];
     (rows || []).forEach((r, ri) => {
-      out.push('<row r="' + (ri + 1) + '">');
+      const rowAttr = ri === 0 ? ' ht="26" customHeight="1"' : "";
+      out.push('<row r="' + (ri + 1) + '"' + rowAttr + ">");
       (r || []).forEach((v, ci) => {
-        const ref = colName(ci) + (ri + 1);
-        if (v == null || v === "") { out.push('<c r="' + ref + '"/>'); return; }
-        if (typeof v === "number" && isFinite(v)) {
-          out.push('<c r="' + ref + '"><v>' + v + "</v></c>");
-        } else {
-          out.push('<c r="' + ref + '" t="inlineStr"><is><t xml:space="preserve">' + xmlEsc(v) + "</t></is></c>");
-        }
+        out.push(cellXml(v, colName(ci) + (ri + 1)));
       });
       out.push("</row>");
     });
-    out.push("</sheetData></worksheet>");
+    out.push("</sheetData>");
+    if (opts.filter && rows.length) {
+      const lastCol = colName((rows[0] || []).length - 1);
+      out.push('<autoFilter ref="A1:' + lastCol + rows.length + '"/>');
+    }
+    out.push("</worksheet>");
     return out.join("");
+  }
+
+  function stylesXml() {
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+      '<numFmts count="1"><numFmt numFmtId="164" formatCode="0%"/></numFmts>' +
+      '<fonts count="2">' +
+      '<font><sz val="11"/><name val="Calibri"/></font>' +
+      '<font><b/><sz val="11"/><color rgb="FF1F4E23"/><name val="Calibri"/></font>' +
+      "</fonts>" +
+      '<fills count="3">' +
+      '<fill><patternFill patternType="none"/></fill>' +
+      '<fill><patternFill patternType="gray125"/></fill>' +
+      '<fill><patternFill patternType="solid"><fgColor rgb="FFD9EAD3"/><bgColor indexed="64"/></patternFill></fill>' +
+      "</fills>" +
+      '<borders count="2">' +
+      "<border><left/><right/><top/><bottom/></border>" +
+      '<border><left style="thin"><color rgb="FFD9D9D9"/></left>' +
+      '<right style="thin"><color rgb="FFD9D9D9"/></right>' +
+      '<top style="thin"><color rgb="FFD9D9D9"/></top>' +
+      '<bottom style="thin"><color rgb="FFD9D9D9"/></bottom></border>' +
+      "</borders>" +
+      '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+      '<cellXfs count="4">' +
+      '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
+      '<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>' +
+      '<xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"/>' +
+      '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>' +
+      "</cellXfs>" +
+      '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>' +
+      "</styleSheet>";
   }
 
   function zipStore(files) {
@@ -292,6 +358,7 @@
         '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
         '<Default Extension="xml" ContentType="application/xml"/>' +
         '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+        '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
         '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
         "</Types>") },
       { name: "_rels/.rels", data: enc.encode(
@@ -308,8 +375,10 @@
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
         '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
         '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>' +
+        '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
         "</Relationships>") },
-      { name: "xl/worksheets/sheet1.xml", data: enc.encode(sheetXml(sh.rows)) }
+      { name: "xl/styles.xml", data: enc.encode(stylesXml()) },
+      { name: "xl/worksheets/sheet1.xml", data: enc.encode(sheetXml(sh.rows, sh)) }
     ];
     return new Blob([zipStore(files)], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
   }

@@ -9,7 +9,7 @@
 | 数据 | 版本/日期 | 官方入口 | 本地文件 SHA256（仅登记，不公开文件） |
 | --- | --- | --- | --- |
 | LGS 费率卡（末端） | 2026-12-04 | https://university.lazada.com/course/detail?id=1125&sid=7933&type=series | `2d0a288036ade7acfdf53d71c5cf912c61e89a3bacbc6dc3b810f7aa6fd873c0` |
-| 马来 / 泰国类目及税率对照表 | 2026-05-09 | https://education.lazada.com/course/detail?id=1125&sid=10657&type=series | `12c875ebe70076da5b84f9b5e05c777fbd65f0616e11d96b908fa741436b1cd5` |
+| 马来 / 泰国类目及税率对照表 | 2026-12-25（V11.0） | https://education.lazada.com/course/detail?id=1125&sid=10657&type=series | `6a3fb56c99d86324308a3d116e783583a19cdd0068a1f46cb82404fe9dd4b9cc` |
 | 越南类目及税率对照表 | 2026-08-13 | https://university.lazada.com/course/learn?id=9619&type=article | `458bf7f7fc7ae7e8235e7135af1b108c6f997b5cc2ae5c91c5851038c218ae3f` |
 | Global Plus 价卡 | 2026-11-20 | https://university.lazada.com/course/detail?id=13723&sid=41880&type=series | `fc1103659504825d7ee6fe2fc22b50378453c06876fd336d7f954696a3251216` |
 | 跨境卖家收费标准 | 2026-08-17 费率 | https://university.lazada.com/course/learn?id=45186 | 以官方页面为准 |

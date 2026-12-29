@@ -371,7 +371,7 @@ fee_url = fee_source["url"] if fee_source else ""
 
 data = dict(
     meta=dict(
-        built="2026-12-02",
+        built="2026-12-29",
         rateCard=os.path.basename(GP_CARD) + "（最新价卡，5 站当地币）",
         intlUpdated=gp_updated,
         lastmile=lastmile_full,
